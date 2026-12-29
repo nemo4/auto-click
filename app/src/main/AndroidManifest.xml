@@ -18,7 +18,7 @@
         android:theme="@style/Theme.AutoClick">
 
         <activity
-            android:name=".ui.MainActivity"
+            android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
@@ -29,7 +29,7 @@
         </activity>
 
         <service
-            android:name=".service.ClickService"
+            android:name=".ClickService"
             android:exported="true"
             android:label="@string/service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

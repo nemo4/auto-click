@@ -1,3 +1,4 @@
+// 자동 클릭 앱 (Android 네이티브)
 pluginManagement {
     repositories {
         google()
@@ -15,4 +16,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "auto-click"
-include(":core", ":app")
+include(":app")

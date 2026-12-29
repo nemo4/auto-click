@@ -8,4 +8,4 @@
     android:canRequestFilterKeyEvents="true"
     android:description="@string/service_description"
     android:notificationTimeout="50"
-    android:settingsActivity="com.nemo4.autoclick.ui.MainActivity" />
+    android:settingsActivity="io.github.nemo4.autoclick.MainActivity" />
