@@ -172,7 +172,10 @@ class OverlayController(
         when {
             current.steps.isEmpty() -> return toast("먼저 지점을 추가하세요")
             pixels.isNotEmpty() && screen.orientation != current.orientation ->
-                return toast("지점을 잡을 때와 화면 방향이 다릅니다. 화면을 돌려 주세요")
+                return toast(
+                    "${current.orientation.label}용 스크립트입니다. " +
+                        "녹화나 추가를 누르면 ${screen.orientation.label}용을 새로 만듭니다",
+                )
             pixels.any { panelBounds.contains(it.x, it.y) } ->
                 return toast("컨트롤러가 누를 위치를 가리고 있습니다. 손잡이를 끌어 옮겨 주세요")
         }
@@ -187,18 +190,41 @@ class OverlayController(
         runner.start(current, settings.limits) { delay(MARKER_SETTLE_MS) }
     }
 
-    private fun addPoint() {
-        val current = script ?: return
-        val screen = Screen.of(service)
-        if (current.steps.size >= MAX_STEPS) return toast("단계는 ${MAX_STEPS}개까지 넣을 수 있습니다")
-        val hasPoints = current.steps.any { it.points.isNotEmpty() }
-        if (hasPoints && screen.orientation != current.orientation) {
-            return toast("지점을 잡을 때와 화면 방향이 다릅니다. 화면을 돌려 주세요")
+    /**
+     * 지금 화면 방향에서 지점을 넣을 수 있는 스크립트. 방향이 다른 지점이 이미 있으면 그 스크립트는 그대로 두고
+     * 지금 방향용을 새로 만들어 바꿔 연다. 넣을 수 없으면 알리고 null.
+     */
+    private fun scriptForNewPoints(): Script? {
+        val current = script ?: return null
+        val now = Screen.of(service).orientation
+        if (current.orientation == now || current.steps.all { it.points.isEmpty() }) {
+            if (current.steps.size < MAX_STEPS) return current.copy(orientation = now)
+            toast("단계는 ${MAX_STEPS}개까지 넣을 수 있습니다")
+            return null
         }
+        if (current != stored &&
+            !confirmed("switch", "저장하지 않은 변경이 있습니다. 버리고 ${now.label}용을 만들려면 한 번 더 누르세요")
+        ) {
+            return null
+        }
+        val fresh = try {
+            store.create(now)
+                .copy(name = "${current.name} (${now.label})", targetPackage = current.targetPackage, repeat = current.repeat)
+                .also(store::save)
+        } catch (_: IOException) {
+            toast("저장하지 못했습니다. 저장 공간을 확인하세요")
+            return null
+        }
+        load(fresh)
+        toast("${now.label}용 스크립트를 새로 만들었습니다")
+        return fresh
+    }
+
+    private fun addPoint() {
+        val current = scriptForNewPoints() ?: return
         // 새 마커가 정확히 겹치지 않게 조금씩 비켜 놓는다.
         val shift = (current.steps.size % 5) * 0.06f
         script = current.copy(
-            orientation = screen.orientation,
             steps = current.steps + Step.Tap(Point(0.5f, 0.4f + shift)),
         )
         selectedStep = current.steps.size
@@ -219,15 +245,9 @@ class OverlayController(
     // ---- 녹화 ----
 
     private fun startRecording() {
-        val current = script ?: return
-        val screen = Screen.of(service)
         val params = recordParams ?: return
-        if (current.steps.size >= MAX_STEPS) return toast("단계는 ${MAX_STEPS}개까지 넣을 수 있습니다")
-        val hasPoints = current.steps.any { it.points.isNotEmpty() }
-        if (hasPoints && screen.orientation != current.orientation) {
-            return toast("지점을 잡을 때와 화면 방향이 다릅니다. 화면을 돌려 주세요")
-        }
-        script = current.copy(orientation = screen.orientation)
+        script = scriptForNewPoints() ?: return
+        val screen = Screen.of(service)
         recorder = StepRecorder()
         clearMarkers()
         params.width = screen.width

@@ -54,7 +54,7 @@ fun ScriptListScreen(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(script.name, style = MaterialTheme.typography.titleMedium)
-                Text("단계 ${script.steps.size}개 · ${script.repeat.summary}")
+                Text("${script.orientation.label}용 · 단계 ${script.steps.size}개 · ${script.repeat.summary}")
                 FlowRow {
                     TextButton(onClick = { onOpenController(script) }) { Text("컨트롤러 열기") }
                     TextButton(onClick = { onEdit(script) }) { Text("편집") }

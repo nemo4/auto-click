@@ -249,6 +249,34 @@ class ClickServiceTest {
     }
 
     @Test
+    fun portraitScriptGetsLandscapeCopyWhenAddingPoints() {
+        show(Repeat.Times(1), Step.Tap(Point(0.5f, 0.7f)))
+        val portrait = store.scripts.value.single()
+        turnToLandscape()
+        button("시작").click()
+        SystemClock.sleep(1_000)
+        assertTrue("세로 좌표를 가로에서 누름", downs.isEmpty())
+
+        button("녹화").click()
+        button("정지")
+        SystemClock.sleep(500)
+        val at = PixelPoint(device.displayWidth * 8 / 10, device.displayHeight * 7 / 10)
+        device.click(at.x, at.y)
+        waitUntil("터치 전달") { ups.size == 1 }
+        SystemClock.sleep(500)
+        button("정지").click()
+        button("시작")
+        assertEquals("세로용은 그대로", portrait, store.get(portrait.id))
+        val landscape = store.scripts.value.single { it.id != portrait.id }
+        assertEquals(Orientation.LANDSCAPE, landscape.orientation)
+        assertEquals("$landscape", 1, landscape.steps.size)
+        SystemClock.sleep(500)
+        button("시작").click()
+        waitUntil("가로용 실행") { ups.size == 2 }
+        assertTrue("누른 곳 $at, 실행 ${downs[1]}", isNear(at, downs[1]))
+    }
+
+    @Test
     fun recordsInLandscape() {
         show(Repeat.Times(1))
         turnToLandscape()

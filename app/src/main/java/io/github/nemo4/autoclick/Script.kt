@@ -22,6 +22,8 @@ data class Script(
 @Serializable
 enum class Orientation { PORTRAIT, LANDSCAPE }
 
+val Orientation.label get() = if (this == Orientation.LANDSCAPE) "가로" else "세로"
+
 /** 화면 크기에 대한 비율 좌표 (0.0 ~ 1.0). */
 @Serializable
 data class Point(val x: Float, val y: Float)
