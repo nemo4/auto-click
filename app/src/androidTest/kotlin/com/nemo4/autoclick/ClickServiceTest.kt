@@ -50,6 +50,8 @@ class ClickServiceTest {
     fun setUp() {
         // 기본값이면 UiAutomation이 다른 접근성 서비스를 모두 멈춘다.
         Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        // 반복 중에는 화면이 한가해지지 않으므로 기본값(10초)만큼 기다릴 필요가 없다.
+        Configurator.getInstance().waitForIdleTimeout = 1_000
         device = UiDevice.getInstance(instrumentation)
         device.wakeUp()
         device.executeShellCommand("wm dismiss-keyguard")
@@ -122,10 +124,24 @@ class ClickServiceTest {
 
     @Test
     fun stopButtonWorksDuringFastTaps() {
-        show(Repeat.UntilStopped, Step.Tap(Point(0.5f, 0.7f), holdMs = 50, delayAfterMs = 0))
+        val finger = HardwareInput(device)
+        // 누르는 도중과 사이 등 여러 순간에 걸리도록 되풀이한다.
+        for (holdMs in listOf(50L, 50L, 300L, 300L, 2_000L)) {
+            show(Repeat.UntilStopped, Step.Tap(Point(0.5f, 0.7f), holdMs = holdMs, delayAfterMs = 0))
+            val before = downs.size
+            button("시작").click()
+            waitUntil("반복 ($holdMs)") { downs.size > before + 1 }
+            finger.tap(button("정지").visibleCenter)
+            assertStopped()
+        }
+    }
+
+    @Test
+    fun volumeKeyStops() {
+        show(Repeat.UntilStopped, Step.Tap(Point(0.5f, 0.7f), delayAfterMs = 0))
         button("시작").click()
-        waitUntil("반복") { downs.size > 5 }
-        button("정지").click()
+        waitUntil("반복") { downs.size > 2 }
+        HardwareInput(device).pressVolumeDown()
         assertStopped()
     }
 
