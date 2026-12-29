@@ -63,6 +63,11 @@ class ClickServiceTest {
 
         onMain { store.scripts.value.forEach { store.delete(it.id) } }
         context.app.settings.consented = true
+        launchActivity()
+    }
+
+    /** 앱 화면을 앞에 띄우고, 화면에 닿는 터치를 모두 [touches]에 적는다. */
+    private fun launchActivity() {
         activity = instrumentation.startActivitySync(
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
@@ -82,6 +87,8 @@ class ClickServiceTest {
     fun tearDown() {
         onMain { service.overlay?.close() }
         activity.finish()
+        device.setOrientationNatural()
+        device.unfreezeRotation()
     }
 
     @Test
@@ -223,6 +230,46 @@ class ClickServiceTest {
     }
 
     @Test
+    fun worksAfterTurningToLandscape() {
+        show(Repeat.Times(1)) // 세로에서 컨트롤러를 연 뒤 가로 앱으로 넘어간 상황
+        turnToLandscape()
+        assertEquals("화면 크기", Screen(device.displayWidth, device.displayHeight), Screen.of(service))
+
+        button("지점 추가").click()
+        val marker = device.wait(Until.findObject(By.desc("위치 마커 1")), WAIT_MS)
+        assertNotNull("마커 없음", marker)
+        val from = marker.visibleCenter
+        val to = PixelPoint(device.displayWidth * 7 / 10, device.displayHeight * 7 / 10)
+        device.drag(from.x, from.y, to.x, to.y, 40)
+        device.waitForIdle()
+        val onScreen = device.findObject(By.desc("위치 마커 1")).visibleCenter
+        button("시작").click()
+        waitUntil("가로에서 터치") { ups.size == 1 }
+        assertTrue("마커 $onScreen, 터치 ${downs[0]}", isNear(onScreen, downs[0]))
+    }
+
+    @Test
+    fun recordsInLandscape() {
+        show(Repeat.Times(1))
+        turnToLandscape()
+        button("녹화").click()
+        button("정지")
+        SystemClock.sleep(500)
+        val at = PixelPoint(device.displayWidth * 8 / 10, device.displayHeight * 7 / 10)
+        device.click(at.x, at.y)
+        waitUntil("가로에서 녹화 중 터치 전달") { ups.size == 1 }
+        assertTrue("누른 곳 $at, 전달 ${downs[0]}", isNear(at, downs[0]))
+        SystemClock.sleep(500)
+        button("정지").click()
+        button("시작")
+        assertEquals(Orientation.LANDSCAPE, store.scripts.value.single().orientation)
+        SystemClock.sleep(500)
+        button("시작").click()
+        waitUntil("가로에서 녹화한 대로 실행") { ups.size == 2 }
+        assertTrue("누른 곳 $at, 실행 ${downs[1]}", isNear(at, downs[1]))
+    }
+
+    @Test
     fun leavingTargetAppStops() {
         show(Repeat.UntilStopped, Step.Tap(Point(0.5f, 0.7f)), target = context.packageName)
         waitUntil("앞에 있는 앱 확인") { service.foregroundPackage != null }
@@ -253,6 +300,16 @@ class ClickServiceTest {
         val offset = (27 * context.resources.displayMetrics.density).toInt()
         val color = image.getPixel(center.x + offset, center.y)
         return Color.red(color) - Color.blue(color) > 60
+    }
+
+    private fun turnToLandscape() {
+        device.setOrientationLeft()
+        waitUntil("가로 전환") { device.displayWidth > device.displayHeight }
+        // 회전하면 화면이 새로 만들어지므로 터치를 적는 장치를 다시 단다.
+        activity.finish()
+        launchActivity()
+        device.waitForIdle()
+        touches.clear()
     }
 
     private fun button(description: String): UiObject2 {
