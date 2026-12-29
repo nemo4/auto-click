@@ -27,6 +27,12 @@ class ClickService : AccessibilityService() {
     var foregroundPackage: String? = null
         private set
 
+    /** 실행 중이면 멈추고, 녹화 중이면 저장하고 끝낸다. 둘 다 아니면 false. */
+    private fun stopAny(reason: StopReason): Boolean {
+        val current = session ?: return false
+        return current.runner.stop(reason) || current.overlay.finishRecording()
+    }
+
     /** 서비스가 연결되어 있는 동안만 사는 것들. */
     private inner class Session {
         val scope: CoroutineScope = MainScope()
@@ -38,10 +44,10 @@ class ClickService : AccessibilityService() {
         )
         val runner = ScriptRunner(scope, gestures)
         val overlay: OverlayController =
-            OverlayController(this@ClickService, app.store, app.settings, runner, scope)
+            OverlayController(this@ClickService, app.store, app.settings, runner, gestures, scope)
         val screenOff = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                runner.stop(StopReason.SCREEN_OFF)
+                stopAny(StopReason.SCREEN_OFF)
             }
         }
     }
@@ -65,7 +71,7 @@ class ClickService : AccessibilityService() {
             event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
         // 실행 중이 아니면 평소처럼 음량을 조절한다.
         return isVolume && event.action == KeyEvent.ACTION_DOWN &&
-            session?.runner?.stop(StopReason.VOLUME_KEY) == true
+            stopAny(StopReason.VOLUME_KEY)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
@@ -84,7 +90,7 @@ class ClickService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        session?.runner?.stop(StopReason.SERVICE_OFF)
+        stopAny(StopReason.SERVICE_OFF)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {

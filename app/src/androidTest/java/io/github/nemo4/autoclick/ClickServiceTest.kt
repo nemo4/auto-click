@@ -39,6 +39,8 @@ class ClickServiceTest {
     private val touches = CopyOnWriteArrayList<Touch>()
     private val downs get() = touches.filter { it.action == MotionEvent.ACTION_DOWN }
 
+    private val ups get() = touches.filter { it.action == MotionEvent.ACTION_UP }
+
     private lateinit var device: UiDevice
     private lateinit var service: ClickService
     private lateinit var activity: Activity
@@ -178,6 +180,46 @@ class ClickServiceTest {
         onMain { service.onInterrupt() }
         assertStopped()
         assertFalse("멈췄는데 표시가 남음", circleVisibleAt(at))
+    }
+
+    @Test
+    fun recordingPassesTouchesThroughAndSavesThem() {
+        val a = Point(0.3f, 0.6f)
+        val b = Point(0.7f, 0.75f)
+        val to = Point(0.3f, 0.45f)
+        val screen = Screen.of(service)
+        val from = screen.toPixels(b)
+        val end = screen.toPixels(to)
+        show(Repeat.Times(1))
+        button("녹화").click()
+        button("정지")
+        SystemClock.sleep(500)
+
+        screen.toPixels(a).let { device.click(it.x, it.y) }
+        waitUntil("아래 앱에 탭 전달") { ups.size == 1 }
+        SystemClock.sleep(1_000)
+        device.swipe(from.x, from.y, end.x, end.y, 40)
+        waitUntil("아래 앱에 스와이프 전달") { ups.size == 2 }
+        SystemClock.sleep(1_000)
+        button("정지").click()
+        button("시작")
+
+        assertEquals("한 번씩만 전달", 2, downs.size)
+        assertNear(a, downs[0])
+        assertNear(b, downs[1])
+        val steps = store.scripts.value.single().steps
+        assertEquals("$steps", 2, steps.size)
+        val tap = steps[0] as Step.Tap
+        assertNear(tap.at, downs[0])
+        assertTrue("대기 시간 $tap", tap.delayAfterMs in 1_000..6_000)
+        assertNear((steps[1] as Step.Swipe).from, downs[1])
+        assertNear((steps[1] as Step.Swipe).to, ups[1])
+
+        SystemClock.sleep(500) // 녹화를 끝낸 직후에는 버튼이 잠깐 눌리지 않는다.
+        button("시작").click()
+        waitUntil("녹화한 대로 실행", 20_000) { ups.size == 4 }
+        assertNear(a, downs[2])
+        assertNear(b, downs[3])
     }
 
     @Test

@@ -20,6 +20,7 @@ import java.io.IOException
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -29,7 +30,8 @@ class OverlayController(
     private val store: ScriptStore,
     private val settings: Settings,
     private val runner: ScriptRunner,
-    scope: CoroutineScope,
+    private val gestures: GestureExecutor,
+    private val scope: CoroutineScope,
 ) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private val density = service.resources.displayMetrics.density
@@ -52,6 +54,12 @@ class OverlayController(
 
     /** 실행 중에만 떠 있는, 누르는 위치 표시. */
     private var indicator: TouchIndicatorView? = null
+
+    /** 녹화 중에만 값이 있다. [recordView]는 컨트롤러보다 아래에 있도록 먼저 만들어 숨겨 둔다. */
+    private var recorder: StepRecorder? = null
+    private var recordView: RecordView? = null
+    private var recordParams: LayoutParams? = null
+    private var replayJob: Job? = null
 
     private var lastScreen: Screen? = null
     private var ignoreClicksUntil = 0L
@@ -79,6 +87,7 @@ class OverlayController(
                     latest != stored -> {
                         // 앱의 편집 화면에서 고친 내용을 따라간다.
                         runner.stop(StopReason.USER)
+                        endRecording()
                         load(latest)
                     }
                 }
@@ -109,6 +118,7 @@ class OverlayController(
 
     fun show(target: Script) {
         runner.stop(StopReason.USER)
+        finishRecording()
         lastScreen = Screen.of(service)
         if (panel == null) addPanel()
         load(target)
@@ -116,6 +126,9 @@ class OverlayController(
 
     fun close() {
         runner.stop(StopReason.USER)
+        finishRecording()
+        recordView?.let(wm::removeViewImmediate)
+        recordView = null
         clearMarkers()
         indicator?.let(wm::removeViewImmediate)
         indicator = null
@@ -131,6 +144,7 @@ class OverlayController(
         if (panel == null || screen == lastScreen) return
         lastScreen = screen
         runner.stop(StopReason.ROTATED)
+        finishRecording()
         rebuildMarkers()
         panel?.post { movePanel(panelParams.x, panelParams.y) }
     }
@@ -202,13 +216,105 @@ class OverlayController(
         rebuildMarkers()
     }
 
-    private fun save() {
+    // ---- 녹화 ----
+
+    private fun startRecording() {
+        val current = script ?: return
+        val screen = Screen.of(service)
+        val params = recordParams ?: return
+        if (current.steps.size >= MAX_STEPS) return toast("단계는 ${MAX_STEPS}개까지 넣을 수 있습니다")
+        val hasPoints = current.steps.any { it.points.isNotEmpty() }
+        if (hasPoints && screen.orientation != current.orientation) {
+            return toast("지점을 잡을 때와 화면 방향이 다릅니다. 화면을 돌려 주세요")
+        }
+        script = current.copy(orientation = screen.orientation)
+        recorder = StepRecorder()
+        clearMarkers()
+        params.width = screen.width
+        params.height = screen.height
+        setRecordPassThrough(false)
+        recordView?.visibility = View.VISIBLE
+        addIndicator()
+        showControls(busy = true)
+        stopButton.text = "녹화 끝 (0)"
+        toast("평소처럼 누르세요. 한 번 누르고 화면이 반응한 뒤 다음을 누르면 됩니다")
+    }
+
+    /** 손가락 터치를 단계로 적고, 같은 터치를 아래 앱에 대신 보낸다. */
+    private fun onRecorded(touch: RecordedTouch) {
+        val current = script ?: return
+        val active = recorder ?: return
+        val before = current.steps.dropLast(active.steps.size)
+        val gesture = active.add(touch).toGesture() ?: return
+        script = current.copy(steps = before + active.steps)
+        stopButton.text = "녹화 끝 (${active.steps.size})"
+        replayJob = scope.launch {
+            replay(gesture)
+            if (script?.steps.orEmpty().size >= MAX_STEPS && finishRecording()) {
+                toast("단계 ${MAX_STEPS}개를 모두 채워 녹화를 끝내고 저장했습니다")
+            }
+        }
+    }
+
+    private suspend fun replay(gesture: Gesture) {
+        val view = recordView ?: return
+        view.replaying = true
+        setRecordPassThrough(true)
+        try {
+            // 창이 비켜난 것이 시스템에 반영되기 전에 보내면 우리 창이 다시 받는다. 그때는 더 기다렸다 보낸다.
+            for (attempt in 1..REPLAY_ATTEMPTS) {
+                delay(REPLAY_SETTLE_MS * attempt)
+                gestures.perform(gesture)
+                delay(REPLAY_CHECK_MS)
+                if (!view.bouncedBack) break
+                view.replaying = true
+            }
+        } finally {
+            // 새 녹화가 시작됐거나 창이 닫혔을 수 있다.
+            if (view === recordView) setRecordPassThrough(false)
+            view.replaying = false
+        }
+    }
+
+    /** 녹화를 끝내고 저장한다. 녹화 중이 아니면 false. */
+    fun finishRecording(): Boolean {
+        val recorded = recorder?.steps?.size ?: return false
+        endRecording()
+        selectedStep = script?.steps.orEmpty().indexOfLast { it.points.isNotEmpty() }
+        rebuildMarkers()
+        if (recorded > 0) save("동작 ${recorded}개를 녹화해 저장했습니다") else toast("녹화된 동작이 없습니다")
+        return true
+    }
+
+    private fun endRecording() {
+        if (recorder == null) return
+        recorder = null
+        replayJob?.cancel()
+        replayJob = null
+        recordView?.visibility = View.GONE
+        fadeOutIndicator()
+        showControls(busy = false)
+        ignoreClicksUntil = SystemClock.uptimeMillis() + CLICK_GUARD_MS
+    }
+
+    private fun setRecordPassThrough(passThrough: Boolean) {
+        val view = recordView ?: return
+        val params = recordParams ?: return
+        params.flags = if (passThrough) {
+            params.flags or LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            params.flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        }
+        wm.updateViewLayout(view, params)
+    }
+
+    private fun save(message: String = "저장했습니다") {
         val current = script ?: return
         val previous = stored
         stored = current // store 갱신을 외부 수정으로 오해하지 않게 먼저 맞춘다.
         try {
             store.save(current)
-            toast("저장했습니다")
+            toast(message)
         } catch (_: IOException) {
             stored = previous
             toast("저장하지 못했습니다. 저장 공간을 확인하세요")
@@ -236,25 +342,33 @@ class OverlayController(
 
     private fun onRunState(state: RunState) {
         val running = state is RunState.Running
-        if (panel == null) return
+        if (panel == null || recorder != null) return
         if (state is RunState.Running) stopButton.text = "정지 (${state.iteration}회)"
         if (running == (stopButton.visibility == View.VISIBLE)) return
         if (running) addIndicator() else fadeOutIndicator()
-
-        stopButton.visibility = if (running) View.VISIBLE else View.GONE
-        editButtons.forEach { it.visibility = if (running) View.GONE else View.VISIBLE }
-        panelParams.flags = if (running) {
-            panelParams.flags or LayoutParams.FLAG_KEEP_SCREEN_ON
-        } else {
-            panelParams.flags and LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
-        }
-        panel?.let { wm.updateViewLayout(it, panelParams) }
+        showControls(running)
         if (state is RunState.Idle) {
             // 정지 직후 남은 터치가 새로 나타난 버튼을 누르지 않게 한다.
             ignoreClicksUntil = SystemClock.uptimeMillis() + CLICK_GUARD_MS
             setMarkersPassThrough(false)
             state.reason?.let { toast(it.message) }
         }
+    }
+
+    /** 실행이나 녹화 중에는 정지 버튼만 남긴다. */
+    private fun showControls(busy: Boolean) {
+        stopButton.visibility = if (busy) View.VISIBLE else View.GONE
+        editButtons.forEach { it.visibility = if (busy) View.GONE else View.VISIBLE }
+        panelParams.flags = if (busy) {
+            panelParams.flags or LayoutParams.FLAG_KEEP_SCREEN_ON
+        } else {
+            panelParams.flags and LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
+        }
+        panel?.let { wm.updateViewLayout(it, panelParams) }
+    }
+
+    private fun stopOrFinish() {
+        if (!finishRecording()) runner.stop(StopReason.USER)
     }
 
     // ---- 창 만들기 ----
@@ -278,21 +392,23 @@ class OverlayController(
             visibility = View.GONE
             // 자동 제스처가 나가면 진행 중인 손가락 터치가 취소된다. 떼는 순간을 기다리지 않고 닿자마자 멈춘다.
             setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) runner.stop(StopReason.USER)
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) stopOrFinish()
                 true
             }
-            setOnClickListener { runner.stop(StopReason.USER) }
+            setOnClickListener { stopOrFinish() }
         }
         editButtons = listOf(
             button("시작", "시작", ::start),
             button("추가", "지점 추가", ::addPoint),
+            button("녹화", "녹화", ::startRecording),
             button("삭제", "지점 삭제", ::deletePoint),
-            button("저장", "저장", ::save),
+            button("저장", "저장") { save() },
             button("닫기", "닫기", ::requestClose),
         )
         root.addView(handle)
         root.addView(stopButton)
         editButtons.forEach(root::addView)
+        addRecordView()
         wm.addView(root, panelParams)
         panel = root
     }
@@ -304,7 +420,7 @@ class OverlayController(
             textSize = 14f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            minWidth = dp(48)
+            minWidth = dp(44) // 폭이 320dp인 화면에도 버튼이 모두 들어가야 한다.
             minHeight = dp(48)
             setPadding(dp(6), 0, dp(6), 0)
             if (onClick != null) {
@@ -313,6 +429,18 @@ class OverlayController(
                 }
             }
         }
+
+    private fun addRecordView() {
+        val screen = Screen.of(service)
+        val params = overlayParams(screen.width, screen.height).apply {
+            flags = flags or LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        }
+        val view = RecordView(service, ::onRecorded) { toast("두 손가락 동작은 녹화할 수 없습니다") }
+        view.visibility = View.GONE
+        wm.addView(view, params)
+        recordView = view
+        recordParams = params
+    }
 
     private fun addIndicator() {
         val screen = Screen.of(service)
@@ -473,6 +601,9 @@ class OverlayController(
         const val MARKER_SETTLE_MS = 200L
         const val CLICK_GUARD_MS = 400L
         const val CONFIRM_MS = 4_000L
+        const val REPLAY_SETTLE_MS = 80L
+        const val REPLAY_CHECK_MS = 20L
+        const val REPLAY_ATTEMPTS = 3
     }
 }
 

@@ -54,10 +54,10 @@ class ScriptEngine(private val gestures: GestureExecutor) {
         }
         return StopReason.COMPLETED
     }
+}
 
-    private fun Step.toGesture(): Gesture? = when (this) {
-        is Step.Tap -> Gesture(at, at, holdMs)
-        is Step.Swipe -> Gesture(from, to, durationMs)
-        is Step.Wait -> null
-    }
+fun Step.toGesture(): Gesture? = when (this) {
+    is Step.Tap -> Gesture(at, at, holdMs)
+    is Step.Swipe -> Gesture(from, to, durationMs)
+    is Step.Wait -> null
 }
