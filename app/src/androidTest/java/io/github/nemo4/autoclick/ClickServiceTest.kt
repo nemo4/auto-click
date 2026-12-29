@@ -1,11 +1,14 @@
 package io.github.nemo4.autoclick
 
 import android.app.Activity
+import android.app.Application
 import android.app.UiAutomation
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Point as PixelPoint
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.Window
@@ -43,7 +46,7 @@ class ClickServiceTest {
 
     private lateinit var device: UiDevice
     private lateinit var service: ClickService
-    private lateinit var activity: Activity
+    @Volatile private lateinit var activity: Activity
 
     @Before
     fun setUp() {
@@ -63,30 +66,41 @@ class ClickServiceTest {
 
         onMain { store.scripts.value.forEach { store.delete(it.id) } }
         context.app.settings.consented = true
-        launchActivity()
-    }
-
-    /** 앱 화면을 앞에 띄우고, 화면에 닿는 터치를 모두 [touches]에 적는다. */
-    private fun launchActivity() {
+        context.app.registerActivityLifecycleCallbacks(touchLogger)
         activity = instrumentation.startActivitySync(
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
-        onMain {
-            val original = activity.window.callback
-            activity.window.callback = object : Window.Callback by original {
-                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-                    touches += Touch(event.actionMasked, event.rawX, event.rawY)
-                    return true // 화면의 버튼이 눌리지 않게 여기서 끝낸다.
-                }
-            }
-        }
         device.waitForIdle()
+    }
+
+    /** 앱 화면에 닿는 터치를 모두 [touches]에 적는다. 화면은 회전할 때마다 새로 만들어지므로 그때마다 다시 단다. */
+    private val touchLogger = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(resumed: Activity) {
+            activity = resumed
+            val original = resumed.window.callback
+            if (original !is TouchLog) resumed.window.callback = TouchLog(original)
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
+    private inner class TouchLog(original: Window.Callback) : Window.Callback by original {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            touches += Touch(event.actionMasked, event.rawX, event.rawY)
+            return true // 화면의 버튼이 눌리지 않게 여기서 끝낸다.
+        }
     }
 
     @After
     fun tearDown() {
         onMain { service.overlay?.close() }
         activity.finish()
+        context.app.unregisterActivityLifecycleCallbacks(touchLogger)
         device.setOrientationNatural()
         device.unfreezeRotation()
     }
@@ -332,10 +346,10 @@ class ClickServiceTest {
 
     private fun turnToLandscape() {
         device.setOrientationLeft()
-        waitUntil("가로 전환") { device.displayWidth > device.displayHeight }
-        // 회전하면 화면이 새로 만들어지므로 터치를 적는 장치를 다시 단다.
-        activity.finish()
-        launchActivity()
+        waitUntil("가로 전환") {
+            device.displayWidth > device.displayHeight &&
+                activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        }
         device.waitForIdle()
         touches.clear()
     }
