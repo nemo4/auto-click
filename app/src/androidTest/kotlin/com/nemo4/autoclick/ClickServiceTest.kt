@@ -102,7 +102,11 @@ class ClickServiceTest {
         show(Repeat.Times(1), Step.Tap(Point(0.5f, 0.5f)))
         val marker = device.wait(Until.findObject(By.desc("위치 마커 1")), WAIT_MS)
         val center = marker.visibleCenter
-        device.drag(center.x, center.y, center.x - 200, center.y + 300, 40)
+        // 마커가 화면 밖으로 잘리면 보이는 중심이 달라지므로 안쪽에서만 끈다.
+        device.drag(
+            center.x, center.y,
+            center.x - device.displayWidth / 5, center.y + device.displayHeight / 5, 40,
+        )
         device.waitForIdle()
         button("저장").click()
         val id = store.scripts.value.single().id
