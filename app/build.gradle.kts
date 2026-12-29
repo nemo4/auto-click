@@ -5,7 +5,9 @@ plugins {
 
 android {
     namespace = "com.nemo4.autoclick"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.nemo4.autoclick"
