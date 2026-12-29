@@ -103,7 +103,12 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest --stacktrace
+          # 새 버전은 셸이 입력 장치에 쓰지 못하게 막는다. HardwareInput이 쓸 수 있도록 에뮬레이터에서만 푼다.
+          script: |
+            adb root
+            adb wait-for-device
+            adb shell setenforce 0
+            gradle :app:connectedDebugAndroidTest --stacktrace
 
       - name: Upload reports
         if: always()

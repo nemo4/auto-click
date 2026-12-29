@@ -1,6 +1,7 @@
 package com.nemo4.autoclick
 
 import android.graphics.Point
+import android.os.Build
 import androidx.test.uiautomator.UiDevice
 
 /**
@@ -24,6 +25,13 @@ class HardwareInput(private val device: UiDevice) {
 
     private val maxX = MT_X.find(touch.info)!!.groupValues[1].toLong()
     private val maxY = MT_Y.find(touch.info)!!.groupValues[1].toLong()
+
+    init {
+        val mode = device.executeShellCommand("getenforce").trim()
+        check(Build.VERSION.SDK_INT < 30 || mode != "Enforcing") {
+            "입력 장치에 쓸 수 없습니다. 에뮬레이터에서 adb root 후 adb shell setenforce 0을 실행하세요"
+        }
+    }
 
     fun tap(at: Point) {
         send(touch, ABS, 47, 0)
