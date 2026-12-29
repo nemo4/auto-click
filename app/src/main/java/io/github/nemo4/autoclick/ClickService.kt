@@ -30,7 +30,12 @@ class ClickService : AccessibilityService() {
     /** 서비스가 연결되어 있는 동안만 사는 것들. */
     private inner class Session {
         val scope: CoroutineScope = MainScope()
-        val gestures = ServiceGestureExecutor(this@ClickService) { this@ClickService.overlay?.harmlessSpot() }
+        val gestures = ServiceGestureExecutor(
+            service = this@ClickService,
+            harmlessSpot = { this@ClickService.overlay?.harmlessSpot() },
+            onPress = { from, to, durationMs -> this@ClickService.overlay?.showPress(from, to, durationMs) },
+            onRelease = { this@ClickService.overlay?.showRelease() },
+        )
         val runner = ScriptRunner(scope, gestures)
         val overlay: OverlayController =
             OverlayController(this@ClickService, app.store, app.settings, runner, scope)

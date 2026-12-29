@@ -50,6 +50,9 @@ class OverlayController(
         y = dp(80)
     }
 
+    /** 실행 중에만 떠 있는, 누르는 위치 표시. */
+    private var indicator: TouchIndicatorView? = null
+
     private var lastScreen: Screen? = null
     private var ignoreClicksUntil = 0L
     private var pendingConfirm: Pair<String, Long>? = null
@@ -96,6 +99,14 @@ class OverlayController(
         return PixelPoint(r.centerX(), r.centerY())
     }
 
+    fun showPress(from: PixelPoint, to: PixelPoint, durationMs: Long) {
+        indicator?.press(from, to, durationMs)
+    }
+
+    fun showRelease() {
+        indicator?.release()
+    }
+
     fun show(target: Script) {
         runner.stop(StopReason.USER)
         lastScreen = Screen.of(service)
@@ -106,6 +117,8 @@ class OverlayController(
     fun close() {
         runner.stop(StopReason.USER)
         clearMarkers()
+        indicator?.let(wm::removeViewImmediate)
+        indicator = null
         panel?.let(wm::removeViewImmediate)
         panel = null
         script = null
@@ -226,6 +239,7 @@ class OverlayController(
         if (panel == null) return
         if (state is RunState.Running) stopButton.text = "정지 (${state.iteration}회)"
         if (running == (stopButton.visibility == View.VISIBLE)) return
+        if (running) addIndicator() else fadeOutIndicator()
 
         stopButton.visibility = if (running) View.VISIBLE else View.GONE
         editButtons.forEach { it.visibility = if (running) View.GONE else View.VISIBLE }
@@ -299,6 +313,23 @@ class OverlayController(
                 }
             }
         }
+
+    private fun addIndicator() {
+        val screen = Screen.of(service)
+        val params = overlayParams(screen.width, screen.height).apply {
+            // 손가락 터치도 자동 터치도 이 창을 그대로 지나간다.
+            flags = flags or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        }
+        indicator = TouchIndicatorView(service).also { wm.addView(it, params) }
+    }
+
+    /** 마지막 터치 표시가 사라질 때까지 기다렸다가 창을 없앤다. */
+    private fun fadeOutIndicator() {
+        val view = indicator ?: return
+        indicator = null
+        view.release()
+        view.postDelayed({ if (view.isAttachedToWindow) wm.removeViewImmediate(view) }, TouchIndicatorView.FADE_MS)
+    }
 
     private fun movePanel(x: Int, y: Int) {
         val view = panel ?: return

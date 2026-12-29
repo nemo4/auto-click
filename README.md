@@ -5,6 +5,7 @@
 - 탭, 길게 누르기, 스와이프, 대기를 순서대로 실행하고 횟수·시간·무한으로 반복
 - 화면 위 컨트롤러에서 번호 마커를 끌어 위치 지정
 - 스크립트 저장, 복제, 삭제
+- 실행 중 누르는 위치를 주황색 원으로 표시
 - 정지: 정지 버튼, 볼륨 키, 화면 꺼짐, 대상 앱 이탈, 화면 회전, 최대 실행 시간(기본 30분)
 
 앱을 켤 때 GitHub Releases에서 새 버전을 확인합니다. 인터넷은 이때와 새 버전을 받을 때만 씁니다. 저장소가 공개 상태여야 동작합니다.
@@ -42,6 +43,7 @@ app/src/main/java/io/github/nemo4/autoclick/
 ├── ServiceGestureExecutor.kt # 실제 터치 보내기
 ├── OverlayController.kt      # 화면 위 컨트롤러
 ├── MarkerView.kt             # 위치 마커
+├── TouchIndicatorView.kt     # 실행 중 누르는 위치 표시
 ├── MainActivity.kt           # 앱 화면의 시작점과 화면 이동 (Compose)
 ├── OnboardingScreens.kt      # 권한 안내 화면
 ├── ScriptListScreen.kt       # 스크립트 목록, 안전 설정 화면

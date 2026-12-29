@@ -3,6 +3,8 @@ package io.github.nemo4.autoclick
 import android.app.Activity
 import android.app.UiAutomation
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Point as PixelPoint
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -14,10 +16,12 @@ import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -162,6 +166,21 @@ class ClickServiceTest {
     }
 
     @Test
+    fun circleShowsWhilePressing() {
+        val at = Point(0.5f, 0.7f)
+        show(Repeat.Times(1), Step.Tap(at, holdMs = 10_000))
+        button("시작")
+        assertFalse("시작 전인데 표시가 있음", circleVisibleAt(at))
+        button("시작").click()
+        waitUntil("누르기 시작") { downs.isNotEmpty() }
+        waitUntil("표시") { circleVisibleAt(at) }
+        assertNear(at, downs.single()) // 표시가 터치를 가로채지 않는다.
+        onMain { service.onInterrupt() }
+        assertStopped()
+        assertFalse("멈췄는데 표시가 남음", circleVisibleAt(at))
+    }
+
+    @Test
     fun leavingTargetAppStops() {
         show(Repeat.UntilStopped, Step.Tap(Point(0.5f, 0.7f)), target = context.packageName)
         waitUntil("앞에 있는 앱 확인") { service.foregroundPackage != null }
@@ -181,6 +200,17 @@ class ClickServiceTest {
         )
         store.save(script)
         service.overlay!!.show(script)
+    }
+
+    /** 마커 바깥, 터치 표시 안쪽의 색이 주황색인지 화면을 찍어 확인한다. */
+    private fun circleVisibleAt(point: Point): Boolean {
+        val file = File(context.cacheDir, "screen.png")
+        assertTrue("화면을 찍지 못함", device.takeScreenshot(file))
+        val image = BitmapFactory.decodeFile(file.path)
+        val center = Screen.of(service).toPixels(point)
+        val offset = (27 * context.resources.displayMetrics.density).toInt()
+        val color = image.getPixel(center.x + offset, center.y)
+        return Color.red(color) - Color.blue(color) > 60
     }
 
     private fun button(description: String): UiObject2 {
