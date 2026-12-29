@@ -1,0 +1,208 @@
+package com.nemo4.autoclick
+
+import android.app.Activity
+import android.app.UiAutomation
+import android.content.Intent
+import android.graphics.Point as PixelPoint
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.Window
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import com.nemo4.autoclick.data.Orientation
+import com.nemo4.autoclick.data.Point
+import com.nemo4.autoclick.data.Repeat
+import com.nemo4.autoclick.data.Script
+import com.nemo4.autoclick.data.Step
+import com.nemo4.autoclick.service.ClickService
+import com.nemo4.autoclick.ui.MainActivity
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** 접근성 서비스를 실제로 켜고, 제스처가 앱 창에 도착하는지 확인한다. */
+@RunWith(AndroidJUnit4::class)
+class ClickServiceTest {
+    private data class Touch(val action: Int, val x: Float, val y: Float)
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val store get() = context.app.store
+    private val touches = CopyOnWriteArrayList<Touch>()
+    private val downs get() = touches.filter { it.action == MotionEvent.ACTION_DOWN }
+
+    private lateinit var device: UiDevice
+    private lateinit var service: ClickService
+    private lateinit var activity: Activity
+
+    @Before
+    fun setUp() {
+        // 기본값이면 UiAutomation이 다른 접근성 서비스를 모두 멈춘다.
+        Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        device = UiDevice.getInstance(instrumentation)
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
+        device.executeShellCommand(
+            "settings put secure enabled_accessibility_services ${context.packageName}/${ClickService::class.java.name}",
+        )
+        device.executeShellCommand("settings put secure accessibility_enabled 1")
+        waitUntil("서비스 연결") { ClickService.connected.value != null }
+        service = ClickService.connected.value!!
+
+        onMain { store.scripts.value.forEach { store.delete(it.id) } }
+        context.app.settings.consented = true
+        activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        onMain {
+            val original = activity.window.callback
+            activity.window.callback = object : Window.Callback by original {
+                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                    touches += Touch(event.actionMasked, event.rawX, event.rawY)
+                    return true // 화면의 버튼이 눌리지 않게 여기서 끝낸다.
+                }
+            }
+        }
+        device.waitForIdle()
+    }
+
+    @After
+    fun tearDown() {
+        onMain { service.overlay?.close() }
+        activity.finish()
+    }
+
+    @Test
+    fun gesturesLandOnTheirTargets() {
+        val a = Point(0.3f, 0.6f)
+        val b = Point(0.7f, 0.75f)
+        val to = Point(0.3f, 0.45f)
+        show(Repeat.Times(3), Step.Tap(a, delayAfterMs = 200), Step.Swipe(b, to, delayAfterMs = 200))
+        button("시작").click()
+        waitUntil("터치 6번") { downs.size == 6 }
+        button("시작") // 다 끝나면 편집 버튼이 돌아온다.
+        assertEquals(6, downs.size)
+        downs.forEachIndexed { i, touch -> assertNear(if (i % 2 == 0) a else b, touch) }
+        assertNear(to, touches.last { it.action == MotionEvent.ACTION_UP })
+    }
+
+    @Test
+    fun draggedMarkerIsWhereTheTapLands() {
+        show(Repeat.Times(1), Step.Tap(Point(0.5f, 0.5f)))
+        val marker = device.wait(Until.findObject(By.desc("위치 마커 1")), WAIT_MS)
+        val center = marker.visibleCenter
+        device.drag(center.x, center.y, center.x - 200, center.y + 300, 40)
+        device.waitForIdle()
+        button("저장").click()
+        val id = store.scripts.value.single().id
+        waitUntil("저장") { (store.get(id)!!.steps.single() as Step.Tap).at != Point(0.5f, 0.5f) }
+        val saved = (store.get(id)!!.steps.single() as Step.Tap).at
+        val onScreen = device.findObject(By.desc("위치 마커 1")).visibleCenter
+
+        button("시작").click()
+        waitUntil("터치") { downs.isNotEmpty() }
+        assertNear(saved, downs.first())
+        assertTrue("마커 $onScreen, 터치 ${downs.first()}", isNear(onScreen, downs.first()))
+    }
+
+    @Test
+    fun stopButtonWorksDuringFastTaps() {
+        show(Repeat.UntilStopped, Step.Tap(Point(0.5f, 0.7f), holdMs = 50, delayAfterMs = 0))
+        button("시작").click()
+        waitUntil("반복") { downs.size > 5 }
+        button("정지").click()
+        assertStopped()
+    }
+
+    @Test
+    fun screenOffStops() {
+        show(Repeat.UntilStopped, Step.Tap(Point(0.5f, 0.7f)))
+        button("시작").click()
+        waitUntil("반복") { downs.size > 2 }
+        device.sleep()
+        SystemClock.sleep(1_500)
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
+        assertStopped()
+    }
+
+    @Test
+    fun stoppingCancelsLongPressInProgress() {
+        show(Repeat.Times(1), Step.Tap(Point(0.5f, 0.7f), holdMs = 10_000))
+        button("시작").click()
+        waitUntil("누르기 시작") { downs.isNotEmpty() }
+        SystemClock.sleep(500)
+        onMain { service.onInterrupt() } // 볼륨 키와 같은 정지 경로. 화면을 만지지 않고 멈춘다.
+        waitUntil("누르기 취소", 2_000) { touches.last().action == MotionEvent.ACTION_CANCEL }
+        assertStopped()
+    }
+
+    @Test
+    fun leavingTargetAppStops() {
+        show(Repeat.UntilStopped, Step.Tap(Point(0.5f, 0.7f)), target = context.packageName)
+        waitUntil("앞에 있는 앱 확인") { service.foregroundPackage != null }
+        button("시작").click()
+        SystemClock.sleep(500)
+        // 앞에 있는 앱을 확신하지 못해 한 번 더 묻는 경우
+        device.findObject(By.desc("시작"))?.click()
+        waitUntil("반복") { downs.size > 2 }
+        device.pressHome()
+        assertStopped()
+    }
+
+    private fun show(repeat: Repeat, vararg steps: Step, target: String? = null) = onMain {
+        val script = Script(
+            "test", "테스트", orientation = Orientation.PORTRAIT,
+            targetPackage = target, repeat = repeat, steps = steps.toList(),
+        )
+        store.save(script)
+        service.overlay!!.show(script)
+    }
+
+    private fun button(description: String): UiObject2 {
+        val found = device.wait(Until.findObject(By.desc(description)), WAIT_MS)
+        assertNotNull("버튼 없음: $description", found)
+        return found
+    }
+
+    private fun assertStopped() {
+        button("시작")
+        val count = downs.size
+        SystemClock.sleep(1_500)
+        assertEquals("정지한 뒤에도 눌림", count, downs.size)
+        assertNotNull("다시 실행됨", device.findObject(By.desc("시작")))
+    }
+
+    private fun assertNear(expected: Point, touch: Touch) {
+        val pixels = Screen.of(service).toPixels(expected)
+        assertTrue("기대 $pixels, 실제 $touch", isNear(pixels, touch))
+    }
+
+    private fun isNear(expected: PixelPoint, touch: Touch) =
+        abs(expected.x - touch.x) <= 2 && abs(expected.y - touch.y) <= 2
+
+    private fun waitUntil(what: String, timeoutMs: Long = WAIT_MS, condition: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (!condition()) {
+            assertTrue("시간 초과: $what", SystemClock.uptimeMillis() < deadline)
+            SystemClock.sleep(50)
+        }
+    }
+
+    private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync(block)
+
+    private companion object {
+        const val WAIT_MS = 10_000L
+    }
+}
