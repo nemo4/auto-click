@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 화면 내용은 읽지 않는다(canRetrieveWindowContent 없음). 창 전환 이벤트는 대상 앱 이탈 감지에만 쓴다. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRequestFilterKeyEvents"
+    android:canPerformGestures="true"
+    android:canRequestFilterKeyEvents="true"
+    android:description="@string/service_description"
+    android:notificationTimeout="50"
+    android:settingsActivity="com.nemo4.autoclick.ui.MainActivity" />
