@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">자동 클릭</string>
     <string name="service_label">자동 클릭</string>
-    <string name="service_description">직접 만든 스크립트대로 정해 둔 위치를 자동으로 누릅니다. 화면 위에 컨트롤러와 위치 마커를 띄우고, 볼륨 키로 실행을 멈춥니다. 화면 내용은 읽지 않으며 어떤 정보도 밖으로 보내지 않습니다.</string>
+    <string name="service_description">직접 만든 스크립트대로 정해 둔 위치를 자동으로 누릅니다. 화면 위에 컨트롤러와 위치 마커를 띄우고, 볼륨 키로 실행을 멈춥니다. 화면 내용은 읽지 않으며 스크립트나 사용 정보를 밖으로 보내지 않습니다.</string>
 </resources>

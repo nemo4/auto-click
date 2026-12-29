@@ -54,6 +54,8 @@ android {
 
     buildFeatures {
         compose = true
+        // 앱 안 업데이트 확인에서 지금 버전 번호(BuildConfig.VERSION_CODE)를 씀
+        buildConfig = true
     }
 
     lint {

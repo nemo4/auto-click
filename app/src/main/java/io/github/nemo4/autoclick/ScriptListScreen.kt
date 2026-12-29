@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun ScriptListScreen(
+    updates: UpdateChecker,
     scripts: List<Script>,
     unreadableCount: Int,
     serviceOn: Boolean,
@@ -36,6 +37,7 @@ fun ScriptListScreen(
 ) = Page("자동 클릭") {
     var deleting by remember { mutableStateOf<Script?>(null) }
 
+    UpdateCard(updates)
     if (!serviceOn) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
@@ -104,4 +106,5 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit) = Page("안전 설정
         settings.maxRunMinutes = it
     }
     Text("반복 조건이 더 길거나 무한이어도 최대 실행 시간이 되면 멈춥니다.")
+    Text("앱 버전 ${BuildConfig.VERSION_NAME}")
 }

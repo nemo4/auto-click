@@ -25,7 +25,7 @@ fun ConsentScreen(onAgree: () -> Unit, onDecline: () -> Unit) = Page("접근성 
     Text("• 대상 앱을 벗어나면 멈추도록, 앞에 있는 앱의 이름 확인하기")
     Text("하지 않는 것", style = MaterialTheme.typography.titleMedium)
     Text("• 화면의 글자나 입력 내용을 읽지 않습니다.")
-    Text("• 어떤 정보도 모으거나 밖으로 보내지 않습니다. 이 앱에는 인터넷 권한이 없습니다.")
+    Text("• 스크립트나 사용 정보를 모으거나 밖으로 보내지 않습니다. 인터넷은 GitHub에서 새 버전을 확인하고 받을 때만 씁니다.")
     Button(onClick = onAgree, modifier = Modifier.fillMaxWidth()) { Text("동의하고 계속") }
     OutlinedButton(onClick = onDecline, modifier = Modifier.fillMaxWidth()) { Text("거부하고 닫기") }
 }

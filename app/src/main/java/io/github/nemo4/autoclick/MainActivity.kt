@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        LaunchedEffect(Unit) { app.updates.check() }
         BackHandler(enabled = route != "list") { route = "list" }
         LaunchedEffect(service != null) {
             if (service != null && route == "permission") route = "list"
@@ -82,6 +83,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             else -> ScriptListScreen(
+                updates = app.updates,
                 scripts = scripts,
                 unreadableCount = app.store.unreadableFiles.size,
                 serviceOn = service != null,

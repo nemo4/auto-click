@@ -7,15 +7,17 @@
 - 스크립트 저장, 복제, 삭제
 - 정지: 정지 버튼, 볼륨 키, 화면 꺼짐, 대상 앱 이탈, 화면 회전, 최대 실행 시간(기본 30분)
 
+앱을 켤 때 GitHub Releases에서 새 버전을 확인합니다. 인터넷은 이때와 새 버전을 받을 때만 씁니다. 저장소가 공개 상태여야 동작합니다.
+
 화면 인식은 이 버전에 없습니다.
 
 ## 설치 (휴대폰)
 
-1. 휴대폰 브라우저에서 GitHub에 로그인하고 아래 주소에서 `nemo-auto-click.apk`를 받습니다. (항상 최신 버전, 비공개 저장소라 로그인 필요)
-   - https://github.com/nemo4/auto-click/releases/latest
+1. 휴대폰 브라우저로 아래 주소를 열어 APK를 받습니다. (항상 최신 버전)
+   - https://github.com/nemo4/auto-click/releases/latest/download/nemo-auto-click.apk
 2. 처음 한 번은 "출처를 알 수 없는 앱 설치"를 허용합니다.
 3. 앱 안내에 따라 접근성 서비스를 켭니다.
-4. 새 버전은 같은 주소에서 받아 그대로 덮어 설치합니다. 스크립트와 설정은 유지됩니다.
+4. 새 버전이 나오면 앱 첫 화면에 안내가 뜹니다. **업데이트**를 누르면 받고, **설치**를 누르면 덮어 설치합니다. (처음 한 번은 설치 허용을 켜야 함, 스크립트와 설정은 유지)
 
 ## 쓰는 법
 
@@ -45,8 +47,10 @@ app/src/main/java/io/github/nemo4/autoclick/
 ├── ScriptListScreen.kt       # 스크립트 목록, 안전 설정 화면
 ├── EditScreen.kt             # 편집 화면
 ├── TouchTestScreen.kt        # 터치 테스트 화면
+├── UpdateChecker.kt          # 앱 안 업데이트 (최신 릴리스 확인 → APK 받기 → 설치 화면)
+├── UpdateCard.kt             # 새 버전 안내
 └── Common.kt                 # 화면 공통 부품
-app/src/test/                 # 단위 테스트 (실행 엔진, 저장)
+app/src/test/                 # 단위 테스트 (실행 엔진, 저장, 버전 비교)
 app/src/androidTest/          # 기기 테스트 (에뮬레이터에서 실제 터치와 정지)
 .github/workflows/build.yml   # 검사 → APK 빌드 → Releases 업로드
 ```

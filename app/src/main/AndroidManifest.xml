@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 앱 안 업데이트: GitHub에서 새 버전을 확인하고 받아 설치 화면을 띄움 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- 대상 앱 선택 목록에 실행 가능한 앱을 보여 주기 위한 선언 -->
     <queries>
         <intent>
@@ -40,5 +44,16 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/click_service" />
         </service>
+
+        <!-- 앱 안 업데이트: 받아 둔 APK(cache/updates)를 설치 화면에 넘길 때 씀 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>
